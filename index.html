@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conferir aposta</title>
+<meta name="claude:search" content="Página para conferir apostas de loteria (Mega-Sena, Lotofácil, Quina) contra o resultado salvo de cada concurso. A pessoa escolhe o concurso, marca os números do bilhete num volante ou lê o QR do comprovante, e vê os acertos destacados. Visual em azul profundo com acertos em rosa.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#0a2540;--ink:#fff;--sky:#8fd3ff;--hit:#ff5c8a;--card:#0f2f52;--line:#24507d;--mute:#a9c3dc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 40px}
+h1{font-weight:300;font-size:clamp(32px,6vw,48px);line-height:1.05;margin:8px 0 4px}
+h2{font-size:18px;margin:0 0 10px;font-weight:600}
+p{margin:0 0 10px}
+.sub{color:var(--mute);margin-bottom:18px}
+section{background:var(--card);border-radius:14px;padding:16px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+select,input{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#082039;color:var(--ink)}
+input[type=number]{width:8em}
+button,.btn{font:inherit;font-weight:600;min-height:44px;padding:8px 14px;border-radius:10px;border:0;background:var(--sky);color:#0a2540;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button.ghost,.btn.ghost{background:transparent;color:var(--sky);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{outline:3px solid var(--hit);outline-offset:2px}
+.balls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ball{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#fff;color:#0a2540;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-top:10px}
+.grid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.n{min-height:40px;padding:0;border-radius:8px;background:#082039;color:var(--mute);border:1px solid var(--line);font-weight:600;font-size:15px;justify-content:center}
+.n.on{background:var(--sky);color:#0a2540;border-color:var(--sky)}
+.n.hit{background:var(--hit);color:#fff;border-color:var(--hit)}
+.n.drawn{box-shadow:inset 0 0 0 2px #fff;color:#fff}
+.bets{display:grid;gap:10px}
+.bet{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px}
+.bet .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.score{font-size:28px;font-weight:300}
+.score b{color:var(--hit);font-weight:700}
+.tag{display:inline-block;background:var(--hit);color:#fff;border-radius:999px;padding:2px 10px;font-size:14px;font-weight:700}
+.tag.no{background:transparent;color:var(--mute);border:1px solid var(--line)}
+.mini{display:flex;flex-wrap:wrap;gap:5px}
+.mini span{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;background:#082039;border:1px solid var(--line)}
+.mini span.hit{background:var(--hit);border-color:var(--hit)}
+.note{font-size:14px;color:var(--mute)}
+.msg{font-size:14px;color:var(--sky);min-height:1.4em}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#082039;padding:10px;border-radius:8px;font-size:13px;max-height:160px;overflow:auto}
+video{width:100%;max-height:320px;border-radius:12px;background:#000;display:none}
+.ad{border:1px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--mute);font-size:13px;margin-bottom:14px}
+.hide{display:none}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+</style>
+</head>
+<body>
+<main>
+<h1>Confira seu bilhete</h1>
+<p class="sub">Tire uma foto do bilhete inteiro: o QR diz o concurso e o texto impresso diz os números. Ou escolha o concurso e marque os números no volante. Os acertos aparecem em rosa.</p>
+
+<section>
+  <h2>Resultado do concurso</h2>
+  <div class="row">
+    <label>Loteria <select id="lot"></select></label>
+    <label>Concurso <input id="conc" type="number" inputmode="numeric" min="1"></label>
+    <button id="buscar">Buscar resultado</button>
+  </div>
+  <p class="msg" id="rmsg"></p>
+  <div class="balls" id="drawn"></div>
+  <details id="man">
+    <summary class="note">Digitar o resultado à mão</summary>
+    <div class="row" style="margin-top:8px">
+      <label style="flex:1">Dezenas sorteadas, separadas por espaço <input id="mdz" inputmode="numeric" placeholder="04 11 23 35 47 58"></label>
+      <button class="ghost" id="msave">Salvar resultado</button>
+    </div>
+  </details>
+</section>
+
+<div class="ad">Espaço de anúncio (discreto, fora da área de conferência)</div>
+
+<section>
+  <h2>Seu jogo</h2>
+  <div class="row">
+    <button class="ghost" id="cam">Ler QR com a câmera</button>
+    <label class="btn">Foto do bilhete inteiro<input type="file" id="foto" accept="image/*" capture="environment"></label>
+    <button class="ghost" id="limpa">Limpar marcação</button>
+  </div>
+  <video id="vid" playsinline muted></video>
+  <div id="qrbox" class="hide"><p class="note">Conteúdo do QR lido:</p><pre id="qrtxt"></pre></div>
+  <div id="ocr" class="hide"><h2 style="margin-top:12px">Jogos encontrados no bilhete</h2><div class="bets" id="ocrlist"></div></div>
+  <p class="msg" id="bmsg">Toque nos números do bilhete.</p>
+  <div class="grid" id="grid"></div>
+  <div class="row" style="margin-top:12px"><button id="add">Adicionar jogo</button></div>
+</section>
+
+<section>
+  <h2>Conferência</h2>
+  <div class="bets" id="bets"></div>
+</section>
+<p class="note">A leitura da foto acontece no próprio celular, nada é enviado. O resultado de cada concurso fica salvo neste aparelho depois da primeira consulta, então dá para conferir mesmo quando o site oficial estiver fora do ar. Confirme sempre o prêmio numa lotérica ou no canal oficial.</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const L={
+  megasena:{nome:'Mega-Sena',max:60,sorteia:6,min:6,maxAp:20,faixas:{6:'Sena',5:'Quina',4:'Quadra'}},
+  lotofacil:{nome:'Lotofácil',max:25,sorteia:15,min:15,maxAp:20,faixas:{15:'15 acertos',14:'14 acertos',13:'13 acertos',12:'12 acertos',11:'11 acertos'}},
+  quina:{nome:'Quina',max:80,sorteia:5,min:5,maxAp:15,faixas:{5:'Quina',4:'Quadra',3:'Terno',2:'Duque'}}
+};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const st={lot:store.get('lot','megasena'),conc:null,drawn:[],sel:new Set(),bets:store.get('bets',[])};
+const pad=n=>String(n).padStart(2,'0');
+const cfg=()=>L[st.lot];
+
+$('lot').innerHTML=Object.entries(L).map(([k,v])=>`<option value="${k}">${v.nome}</option>`).join('');
+$('lot').value=st.lot;
+
+function key(){return `res:${st.lot}:${st.conc}`}
+function showDrawn(){
+  $('drawn').innerHTML=st.drawn.map(n=>`<span class="ball">${pad(n)}</span>`).join('');
+  renderGrid();renderBets();
+}
+function setResult(list,origem){
+  st.drawn=list.map(Number).sort((a,b)=>a-b);
+  store.set(key(),st.drawn);
+  $('rmsg').textContent=`${cfg().nome} ${st.conc}: ${origem}.`;
+  showDrawn();
+}
+async function fetchResult(){
+  st.conc=parseInt($('conc').value,10);
+  if(!st.conc){$('rmsg').textContent='Informe o número do concurso.';return}
+  const salvo=store.get(key(),null);
+  if(salvo){setResult(salvo,'resultado salvo neste aparelho');return}
+  $('rmsg').textContent='Buscando…';
+  const fontes=[
+    [`resultados/${st.lot}/${st.conc}.json`,j=>j.dezenas],
+    [`https://servicebus2.caixa.gov.br/portaldeloterias/api/${st.lot}/${st.conc}`,j=>j.listaDezenas],
+    [`https://loteriascaixa-api.herokuapp.com/api/${st.lot}/${st.conc}`,j=>j.dezenas]
+  ];
+  for(const [url,pick] of fontes){
+    try{const r=await fetch(url);if(!r.ok)continue;const d=pick(await r.json());
+      if(Array.isArray(d)&&d.length===cfg().sorteia){setResult(d,'resultado carregado');return}}catch{}
+  }
+  st.drawn=[];showDrawn();$('man').open=true;
+  $('rmsg').textContent='Não consegui buscar agora. Digite as dezenas abaixo e elas ficam salvas para as próximas conferências.';
+}
+$('buscar').onclick=fetchResult;
+$('conc').onkeydown=e=>{if(e.key==='Enter')fetchResult()};
+$('msave').onclick=()=>{
+  st.conc=parseInt($('conc').value,10);
+  const d=[...new Set(($('mdz').value.match(/\d+/g)||[]).map(Number))].filter(n=>n>=1&&n<=cfg().max);
+  if(!st.conc){$('rmsg').textContent='Informe o número do concurso.';return}
+  if(d.length!==cfg().sorteia){$('rmsg').textContent=`A ${cfg().nome} sorteia ${cfg().sorteia} dezenas; encontrei ${d.length}.`;return}
+  setResult(d,'resultado digitado e salvo');$('man').open=false;
+};
+$('lot').onchange=()=>{st.lot=$('lot').value;store.set('lot',st.lot);st.sel.clear();st.drawn=[];$('drawn').innerHTML='';$('rmsg').textContent='';renderGrid();renderBets()};
+
+function renderGrid(){
+  const c=cfg(),dr=new Set(st.drawn);
+  $('grid').className='grid'+(c.max===25?' c5':'');
+  $('grid').innerHTML=Array.from({length:c.max},(_,i)=>{const n=i+1,on=st.sel.has(n);
+    return `<button class="n${on&&dr.has(n)?' hit':on?' on':''}${dr.has(n)&&!on?' drawn':''}" data-n="${n}" aria-pressed="${on}">${pad(n)}</button>`}).join('');
+  if(st.sel.size)$('bmsg').textContent=`${st.sel.size} número(s) marcado(s)`;
+}
+$('grid').onclick=e=>{const b=e.target.closest('.n');if(!b)return;const n=+b.dataset.n;
+  if(st.sel.has(n))st.sel.delete(n);else if(st.sel.size<cfg().maxAp)st.sel.add(n);renderGrid()};
+$('limpa').onclick=()=>{st.sel.clear();renderGrid()};
+$('add').onclick=()=>{
+  const c=cfg();
+  if(st.sel.size<c.min){$('bmsg').textContent=`Marque pelo menos ${c.min} números.`;return}
+  st.bets.unshift({lot:st.lot,nums:[...st.sel].sort((a,b)=>a-b)});store.set('bets',st.bets);st.sel.clear();renderGrid();renderBets();
+};
+
+function renderBets(){
+  const dr=new Set(st.drawn),mine=st.bets.map((b,i)=>({...b,i})).filter(b=>b.lot===st.lot);
+  if(!mine.length){$('bets').innerHTML='<p class="note">Nenhum jogo adicionado ainda.</p>';return}
+  $('bets').innerHTML=mine.map(b=>{
+    const h=b.nums.filter(n=>dr.has(n)).length,f=st.drawn.length?cfg().faixas[h]:null;
+    return `<div class="bet"><div class="top"><span class="score"><b>${st.drawn.length?h:'–'}</b> acerto(s)</span>
+      ${st.drawn.length?`<span class="tag${f?'':' no'}">${f?'Premiado: '+f:'Sem prêmio'}</span>`:'<span class="note">Busque o resultado</span>'}
+      <button class="ghost" data-del="${b.i}">Remover</button></div>
+      <div class="mini">${b.nums.map(n=>`<span class="${dr.has(n)?'hit':''}">${pad(n)}</span>`).join('')}</div></div>`}).join('');
+}
+$('bets').onclick=e=>{const d=e.target.closest('[data-del]');if(!d)return;st.bets.splice(+d.dataset.del,1);store.set('bets',st.bets);renderBets()};
+
+const PRO={'2':'megasena'}; /* código "pro" do QR: 2 visto num bilhete com concurso 3100; os outros códigos ainda não foram confirmados */
+function onQR(txt){
+  $('qrbox').classList.remove('hide');$('qrtxt').textContent=txt;
+  const m=txt.match(/^APOSTA(\{.*\})\s*$/s);
+  if(m){
+    let q=null;try{q=JSON.parse(m[1])}catch{}
+    if(q&&q.ci){
+      const lot=PRO[q.pro];
+      if(lot&&lot!==st.lot){$('lot').value=lot;$('lot').onchange()}
+      $('conc').value=q.ci;
+      const fim=q.cf&&q.cf!==q.ci?` (teimosinha até ${q.cf})`:'';
+      $('bmsg').textContent=`Comprovante lido: concurso ${q.ci}${fim}${lot?'':', loteria não identificada (código '+q.pro+')'}. O QR não traz os números; eles são lidos do texto impresso.`;
+      fetchResult();return true;
+    }
+  }
+  const uniq=[...new Set((txt.match(/\b\d{1,2}\b/g)||[]).map(Number).filter(n=>n>=1&&n<=cfg().max))];
+  if(uniq.length>=cfg().min&&uniq.length<=cfg().maxAp){st.sel=new Set(uniq);renderGrid();$('bmsg').textContent='Números encontrados no QR. Confira e toque em Adicionar jogo.'}
+  else $('bmsg').textContent='O QR foi lido, mas não traz os números do jogo. Marque os números no volante.';
+  return false;
+}
+let tess=null;
+function loadTess(){return tess||(tess=new Promise((ok,err)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=err;document.head.appendChild(s)}))}
+async function ocrGames(img){
+  $('ocr').classList.remove('hide');
+  const msg=t=>$('ocrlist').innerHTML=`<p class="note">${t}</p>`;
+  msg('Lendo os números impressos… preparando');
+  let worker=null,pct=0,last=Date.now();
+  const work=(async()=>{
+    await loadTess();
+    worker=await Tesseract.createWorker('eng',1,{logger:l=>{last=Date.now();if(l.status==='recognizing text'){pct=Math.round(l.progress*100);msg(`Lendo os números impressos… ${pct}%`)}}});
+    const {data}=await worker.recognize(img);
+    return data.text;
+  })();
+  /* desiste se nada avança por 20 s (sem internet, modelo bloqueado) ou após 90 s no total */
+  const t0=Date.now();
+  const guard=new Promise((_,no)=>{const iv=setInterval(()=>{if(Date.now()-last>20000||Date.now()-t0>90000){clearInterval(iv);no(new Error('timeout'))}},1000);work.finally(()=>clearInterval(iv)).catch(()=>{})});
+  let text;
+  try{text=await Promise.race([work,guard])}catch{text=null}
+  if(worker)worker.terminate().catch(()=>{});
+  if(text==null){msg('Não consegui ler os números impressos neste aparelho agora. Marque os números do bilhete no volante abaixo.');return []}
+  const c=cfg(),jogos=[];
+  for(const ln of text.split('\n')){
+    const t=(ln.replace(/[Oo]/g,'0').match(/\b\d{2}\b/g)||[]).map(Number).filter(n=>n>=1&&n<=c.max);
+    const u=[...new Set(t)];
+    if(u.length>=c.min&&u.length<=c.maxAp&&u.length===t.length)jogos.push(u.sort((a,b)=>a-b));
+  }
+  return jogos;
+}
+function showGames(j,falhou){
+  if(falhou)return;
+  st.cand=j;
+  $('ocrlist').innerHTML=j.length?j.map((g,i)=>`<div class="bet"><div class="mini">${g.map(n=>`<span>${pad(n)}</span>`).join('')}</div><div class="row"><button class="ghost" data-edit="${i}">Corrigir no volante</button></div></div>`).join('')+'<div class="row"><button id="addall">Adicionar todos e conferir</button></div>'
+    :'<p class="note">Não encontrei linhas de jogo no texto. Tente uma foto mais reta, com o bilhete inteiro e boa luz, ou marque no volante.</p>';
+}
+$('ocrlist').onclick=e=>{
+  const ed=e.target.closest('[data-edit]');
+  if(ed){st.sel=new Set(st.cand[+ed.dataset.edit]);renderGrid();$('grid').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(e.target.id==='addall'){st.cand.forEach(g=>st.bets.unshift({lot:st.lot,nums:g}));store.set('bets',st.bets);renderBets();$('ocr').classList.add('hide');$('bets').scrollIntoView({behavior:'smooth'})}
+};
+function decode(src,w,h){
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d');cx.drawImage(src,0,0,w,h);
+  const r=window.jsQR&&jsQR(cx.getImageData(0,0,w,h).data,w,h);return r&&r.data;
+}
+$('foto').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;$('bmsg').textContent='Lendo a foto…';
+  const img=new Image();img.src=URL.createObjectURL(f);await img.decode().catch(()=>{});
+  let txt=null;
+  if('BarcodeDetector' in window){try{const r=await new BarcodeDetector({formats:['qr_code']}).detect(img);txt=r[0]?.rawValue}catch{}}
+  for(const M of [1000,1600,700]){if(txt)break;const s=Math.min(1,M/Math.max(img.width,img.height));txt=decode(img,Math.round(img.width*s),Math.round(img.height*s))}
+  if(txt)onQR(txt);else $('bmsg').textContent='Não achei o QR na foto. Vou tentar ler os números impressos.';
+  e.target.value='';
+  const j=await ocrGames(img);
+  showGames(j,$('ocrlist').textContent.startsWith('Não consegui'));
+};
+let stream=null;
+$('cam').onclick=async()=>{
+  const v=$('vid');
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;v.style.display='none';$('cam').textContent='Ler QR com a câmera';return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}
+  catch{$('bmsg').textContent='A câmera não abriu aqui. Use "Foto do bilhete inteiro".';return}
+  v.srcObject=stream;v.style.display='block';await v.play();$('cam').textContent='Fechar câmera';
+  const loop=()=>{if(!stream)return;
+    if(v.videoWidth){const t=decode(v,v.videoWidth,v.videoHeight);if(t){onQR(t);$('cam').click();return}}
+    requestAnimationFrame(loop)};
+  loop();
+};
+
+/* exemplo fictício para a página não abrir vazia */
+if(!st.bets.length){st.bets=[{lot:'megasena',nums:[4,11,19,23,35,58]}]}
+if(st.lot==='megasena'&&!$('conc').value){$('conc').value='9999';st.conc=9999;st.drawn=store.get('res:megasena:9999',[4,11,23,35,47,58]);
+  $('drawn').innerHTML='';$('rmsg').textContent='Exemplo fictício (concurso 9999). Troque pelo concurso real.';showDrawn()}
+else{renderGrid();renderBets()}
+}
+</script>
+</body>
+</html>

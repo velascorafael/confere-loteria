@@ -1,0 +1,36 @@
+name: Atualizar resultados
+
+on:
+  schedule:
+    # A cada 30 min entre 20h e 23h59 (Brasília), quando saem os sorteios, e uma vez de manhã.
+    - cron: '*/30 23 * * *'
+    - cron: '*/30 0-2 * * *'
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+    inputs:
+      voltar:
+        description: Quantos concursos anteriores garantir
+        default: '30'
+
+permissions:
+  contents: write
+
+concurrency: resultados
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/atualizar-resultados.mjs
+        env:
+          VOLTAR: ${{ inputs.voltar || '30' }}
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add resultados
+          git diff --cached --quiet || git commit -m "Resultados $(date -u +%Y-%m-%dT%H:%MZ)" && git push
