@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Conferir aposta</title>
-<meta name="claude:search" content="Página para conferir apostas de loteria (Mega-Sena, Lotofácil, Quina) contra o resultado salvo de cada concurso. A pessoa escolhe o concurso, marca os números do bilhete num volante ou lê o QR do comprovante, e vê os acertos destacados. Visual em azul profundo com acertos em rosa.">
+<meta name="claude:search" content="Página para conferir apostas de loteria (Mega-Sena, Lotofácil, Quina) contra o resultado salvo de cada concurso. A pessoa escolhe o concurso, marca os números do bilhete num volante ou tira uma foto do bilhete, e vê os acertos destacados. Visual em azul profundo com acertos em rosa.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -45,7 +45,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{
 .note{font-size:14px;color:var(--mute)}
 .msg{font-size:14px;color:var(--sky);min-height:1.4em}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#082039;padding:10px;border-radius:8px;font-size:13px;max-height:160px;overflow:auto}
-video{width:100%;max-height:320px;border-radius:12px;background:#000;display:none}
 .ad{border:1px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--mute);font-size:13px;margin-bottom:14px}
 .hide{display:none}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
@@ -54,7 +53,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <body>
 <main>
 <h1>Confira seu bilhete</h1>
-<p class="sub">Tire uma foto do bilhete inteiro: o QR diz o concurso e o texto impresso diz os números. Ou escolha o concurso e marque os números no volante. Os acertos aparecem em rosa.</p>
+<p class="sub">Tire uma foto do bilhete inteiro e a página encontra o concurso e os números do seu jogo. Ou escolha o concurso e marque os números no volante. Os acertos aparecem em rosa.</p>
 
 <section>
   <h2>Resultado do concurso</h2>
@@ -79,12 +78,9 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <section>
   <h2>Seu jogo</h2>
   <div class="row">
-    <button class="ghost" id="cam">Ler QR com a câmera</button>
     <label class="btn">Foto do bilhete inteiro<input type="file" id="foto" accept="image/*" capture="environment"></label>
     <button class="ghost" id="limpa">Limpar marcação</button>
   </div>
-  <video id="vid" playsinline muted></video>
-  <div id="qrbox" class="hide"><p class="note">Conteúdo do QR lido:</p><pre id="qrtxt"></pre></div>
   <div id="ocr" class="hide"><h2 style="margin-top:12px">Jogos encontrados no bilhete</h2><div class="bets" id="ocrlist"></div></div>
   <p class="msg" id="bmsg">Toque nos números do bilhete.</p>
   <div class="grid" id="grid"></div>
@@ -187,7 +183,6 @@ $('bets').onclick=e=>{const d=e.target.closest('[data-del]');if(!d)return;st.bet
 
 const PRO={'2':'megasena'}; /* código "pro" do QR: 2 visto num bilhete com concurso 3100; os outros códigos ainda não foram confirmados */
 function onQR(txt){
-  $('qrbox').classList.remove('hide');$('qrtxt').textContent=txt;
   const m=txt.match(/^APOSTA(\{.*\})\s*$/s);
   if(m){
     let q=null;try{q=JSON.parse(m[1])}catch{}
@@ -196,13 +191,10 @@ function onQR(txt){
       if(lot&&lot!==st.lot){$('lot').value=lot;$('lot').onchange()}
       $('conc').value=q.ci;
       const fim=q.cf&&q.cf!==q.ci?` (teimosinha até ${q.cf})`:'';
-      $('bmsg').textContent=`Comprovante lido: concurso ${q.ci}${fim}${lot?'':', loteria não identificada (código '+q.pro+')'}. O QR não traz os números; eles são lidos do texto impresso.`;
+      $('bmsg').textContent=`Comprovante lido: concurso ${q.ci}${fim}${lot?'':', loteria não identificada (código '+q.pro+')'}. Lendo os números…`;
       fetchResult();return true;
     }
   }
-  const uniq=[...new Set((txt.match(/\b\d{1,2}\b/g)||[]).map(Number).filter(n=>n>=1&&n<=cfg().max))];
-  if(uniq.length>=cfg().min&&uniq.length<=cfg().maxAp){st.sel=new Set(uniq);renderGrid();$('bmsg').textContent='Números encontrados no QR. Confira e toque em Adicionar jogo.'}
-  else $('bmsg').textContent='O QR foi lido, mas não traz os números do jogo. Marque os números no volante.';
   return false;
 }
 let tess=null;
@@ -284,24 +276,11 @@ $('foto').onchange=async e=>{
   let txt=null;
   if('BarcodeDetector' in window){try{const r=await new BarcodeDetector({formats:['qr_code']}).detect(img);txt=r[0]?.rawValue}catch{}}
   for(const M of [1000,1600,700]){if(txt)break;const s=Math.min(1,M/Math.max(img.width,img.height));txt=decode(img,Math.round(img.width*s),Math.round(img.height*s))}
-  if(txt)onQR(txt);else $('bmsg').textContent='Não achei o QR na foto. Vou tentar ler os números impressos.';
+  if(!(txt&&onQR(txt)))$('bmsg').textContent='Não consegui identificar o concurso na foto. Confira a loteria e o número do concurso acima.';
   e.target.value='';
   const j=await ocrGames(img);
   showGames(j,$('ocrlist').textContent.startsWith('Não consegui'));
 };
-let stream=null;
-$('cam').onclick=async()=>{
-  const v=$('vid');
-  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;v.style.display='none';$('cam').textContent='Ler QR com a câmera';return}
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}
-  catch{$('bmsg').textContent='A câmera não abriu aqui. Use "Foto do bilhete inteiro".';return}
-  v.srcObject=stream;v.style.display='block';await v.play();$('cam').textContent='Fechar câmera';
-  const loop=()=>{if(!stream)return;
-    if(v.videoWidth){const t=decode(v,v.videoWidth,v.videoHeight);if(t){onQR(t);$('cam').click();return}}
-    requestAnimationFrame(loop)};
-  loop();
-};
-
 /* exemplo fictício para a página não abrir vazia */
 if(!st.bets.length){st.bets=[{lot:'megasena',nums:[4,11,19,23,35,58]}]}
 if(st.lot==='megasena'&&!$('conc').value){$('conc').value='9999';st.conc=9999;st.drawn=store.get('res:megasena:9999',[4,11,23,35,47,58]);
