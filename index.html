@@ -207,30 +207,55 @@ function onQR(txt){
 }
 let tess=null;
 function loadTess(){return tess||(tess=new Promise((ok,err)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=err;document.head.appendChild(s)}))}
+/* Prepara a foto para o OCR: tamanho fixo, cinza e limiar adaptativo (papel térmico com sombra e luz irregular). */
+function prepOCR(img){
+  const s=Math.min(2.5,2200/Math.max(img.width,img.height)),w=Math.round(img.width*s),h=Math.round(img.height*s);
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d',{willReadFrequently:true});
+  cx.drawImage(img,0,0,w,h);const id=cx.getImageData(0,0,w,h),d=id.data,g=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++)g[i]=d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;
+  const I=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+r}}
+  const R=Math.max(8,Math.round(Math.min(w,h)/40));
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1),y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
+    const m=(I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0])/((x1-x0)*(y1-y0));
+    const v=g[y*w+x]<m*0.85?0:255,o=(y*w+x)*4;d[o]=d[o+1]=d[o+2]=v;d[o+3]=255}
+  cx.putImageData(id,0,0);return cv;
+}
+/* Em cada linha, pega a maior sequência crescente de dezenas: o bilhete imprime cada jogo em ordem. */
+function jogosDoTexto(text){
+  const c=cfg(),jogos=[],vistos=new Set();
+  for(const ln of text.split('\n')){
+    const t=(ln.replace(/[OoØø@QD]/g,'0').replace(/[Il|]/g,'1').match(/\d+/g)||[]).filter(x=>x.length===2).map(Number);
+    let best=[],cur=[];
+    for(const n of t){if(n>=1&&n<=c.max&&(!cur.length||n>cur[cur.length-1]))cur.push(n);else{if(cur.length>best.length)best=cur;cur=n>=1&&n<=c.max?[n]:[]}}
+    if(cur.length>best.length)best=cur;
+    const k=best.join(',');
+    if(best.length>=c.min&&best.length<=c.maxAp&&!vistos.has(k)){vistos.add(k);jogos.push(best)}
+  }
+  return jogos;
+}
 async function ocrGames(img){
   $('ocr').classList.remove('hide');
   const msg=t=>$('ocrlist').innerHTML=`<p class="note">${t}</p>`;
   msg('Lendo os números impressos… preparando');
-  let worker=null,pct=0,last=Date.now();
+  let worker=null,last=Date.now();
   const work=(async()=>{
     await loadTess();
-    worker=await Tesseract.createWorker('eng',1,{logger:l=>{last=Date.now();if(l.status==='recognizing text'){pct=Math.round(l.progress*100);msg(`Lendo os números impressos… ${pct}%`)}}});
-    const {data}=await worker.recognize(img);
-    return data.text;
+    worker=await Tesseract.createWorker('eng',1,{logger:l=>{last=Date.now();if(l.status==='recognizing text')msg(`Lendo os números impressos… ${Math.round(l.progress*100)}%`)}});
+    await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:'0123456789 '});
+    const a=(await worker.recognize(prepOCR(img))).data.text;
+    let j=jogosDoTexto(a);
+    if(!j.length){await worker.setParameters({tessedit_char_whitelist:''});j=jogosDoTexto((await worker.recognize(img)).data.text)}
+    return j;
   })();
-  /* desiste se nada avança por 20 s (sem internet, modelo bloqueado) ou após 90 s no total */
+  /* desiste se nada avança por 20 s (sem internet, modelo bloqueado) ou após 120 s no total */
   const t0=Date.now();
-  const guard=new Promise((_,no)=>{const iv=setInterval(()=>{if(Date.now()-last>20000||Date.now()-t0>90000){clearInterval(iv);no(new Error('timeout'))}},1000);work.finally(()=>clearInterval(iv)).catch(()=>{})});
-  let text;
-  try{text=await Promise.race([work,guard])}catch{text=null}
+  const guard=new Promise((_,no)=>{const iv=setInterval(()=>{if(Date.now()-last>20000||Date.now()-t0>120000){clearInterval(iv);no(new Error('timeout'))}},1000);work.finally(()=>clearInterval(iv)).catch(()=>{})});
+  let jogos;
+  try{jogos=await Promise.race([work,guard])}catch{jogos=null}
   if(worker)worker.terminate().catch(()=>{});
-  if(text==null){msg('Não consegui ler os números impressos neste aparelho agora. Marque os números do bilhete no volante abaixo.');return []}
-  const c=cfg(),jogos=[];
-  for(const ln of text.split('\n')){
-    const t=(ln.replace(/[Oo]/g,'0').match(/\b\d{2}\b/g)||[]).map(Number).filter(n=>n>=1&&n<=c.max);
-    const u=[...new Set(t)];
-    if(u.length>=c.min&&u.length<=c.maxAp&&u.length===t.length)jogos.push(u.sort((a,b)=>a-b));
-  }
+  if(jogos==null){msg('Não consegui ler os números impressos neste aparelho agora. Marque os números do bilhete no volante abaixo.');return []}
   return jogos;
 }
 function showGames(j,falhou){
