@@ -94,7 +94,6 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <p class="note">A leitura da foto acontece no próprio celular, nada é enviado. O resultado de cada concurso fica salvo neste aparelho depois da primeira consulta, então dá para conferir mesmo quando o site oficial estiver fora do ar. Confirme sempre o prêmio numa lotérica ou no canal oficial.</p>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
 {
 const L={
@@ -181,21 +180,15 @@ function renderBets(){
 }
 $('bets').onclick=e=>{const d=e.target.closest('[data-del]');if(!d)return;st.bets.splice(+d.dataset.del,1);store.set('bets',st.bets);renderBets()};
 
-const PRO={'2':'megasena'}; /* código "pro" do QR: 2 visto num bilhete com concurso 3100; os outros códigos ainda não foram confirmados */
-function onQR(txt){
-  const m=txt.match(/^APOSTA(\{.*\})\s*$/s);
-  if(m){
-    let q=null;try{q=JSON.parse(m[1])}catch{}
-    if(q&&q.ci){
-      const lot=PRO[q.pro];
-      if(lot&&lot!==st.lot){$('lot').value=lot;$('lot').onchange()}
-      $('conc').value=q.ci;
-      const fim=q.cf&&q.cf!==q.ci?` (teimosinha até ${q.cf})`:'';
-      $('bmsg').textContent=`Comprovante lido: concurso ${q.ci}${fim}${lot?'':', loteria não identificada (código '+q.pro+')'}. Lendo os números…`;
-      fetchResult();return true;
-    }
-  }
-  return false;
+/* Loteria e concurso saem do próprio texto impresso ("mega da VIRADA", "CONC 3100"); vale o que a maioria das leituras disser. */
+function cabecalho(textos){
+  const T=textos.join('\n').toUpperCase();
+  const lot=/MEGA|VIRADA/.test(T)?'megasena':/LOTOF/.test(T)?'lotofacil':/QUINA/.test(T)?'quina':null;
+  const cont=new Map();
+  for(const t of textos){const m=t.toUpperCase().match(/C[O0@]NC[^0-9@OQDG]{0,3}([0-9@OQDG]{3,5})/);
+    if(m){const c=m[1].replace(/[@OQDG]/g,'0');cont.set(c,(cont.get(c)||0)+1)}}
+  const conc=[...cont].sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
+  return {lot,conc};
 }
 let tess=null;
 function loadTess(){return tess||(tess=new Promise((ok,err)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=err;document.head.appendChild(s)}))}
@@ -257,12 +250,16 @@ async function ocrGames(img){
     worker=await Tesseract.createWorker('eng',1,{logger:l=>{last=Date.now()}});
     await worker.setParameters({tessedit_pageseg_mode:'4'});
     /* Várias leituras com tamanhos e contrastes diferentes; fica cada dezena que aparece na maioria delas. */
-    const passes=[[1600,.85],[1600,.75],[1200,.75],[2000,.75]],todas=[];
+    const passes=[[1600,.85],[1600,.75],[1200,.75],[2000,.75]],textos=[];
     for(let i=0;i<passes.length;i++){
-      msg(`Lendo os números impressos… leitura ${i+1} de ${passes.length}`);
-      todas.push(jogosDoTexto((await worker.recognize(prepOCR(img,...passes[i]))).data.text));
+      msg(`Lendo o bilhete… leitura ${i+1} de ${passes.length}`);
+      textos.push((await worker.recognize(prepOCR(img,...passes[i]))).data.text);
     }
-    let j=votar(todas);
+    const cab=cabecalho(textos);
+    if(cab.lot&&cab.lot!==st.lot){$('lot').value=cab.lot;$('lot').onchange()}
+    if(cab.conc){$('conc').value=String(+cab.conc);fetchResult()}
+    else $('bmsg').textContent='Não achei o número do concurso no bilhete. Digite-o no campo Concurso, lá em cima.';
+    let j=votar(textos.map(jogosDoTexto));
     if(!j.length){await worker.setParameters({tessedit_pageseg_mode:'3'});j=jogosDoTexto((await worker.recognize(img)).data.text)}
     return j;
   })();
@@ -286,17 +283,9 @@ $('ocrlist').onclick=e=>{
   if(ed){st.sel=new Set(st.cand[+ed.dataset.edit]);renderGrid();$('grid').scrollIntoView({behavior:'smooth',block:'center'});return}
   if(e.target.id==='addall'){st.cand.forEach(g=>st.bets.unshift({lot:st.lot,nums:g}));store.set('bets',st.bets);renderBets();$('ocr').classList.add('hide');$('bets').scrollIntoView({behavior:'smooth'})}
 };
-function decode(src,w,h){
-  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d');cx.drawImage(src,0,0,w,h);
-  const r=window.jsQR&&jsQR(cx.getImageData(0,0,w,h).data,w,h);return r&&r.data;
-}
 $('foto').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;$('bmsg').textContent='Lendo a foto…';
   const img=new Image();img.src=URL.createObjectURL(f);await img.decode().catch(()=>{});
-  let txt=null;
-  if('BarcodeDetector' in window){try{const r=await new BarcodeDetector({formats:['qr_code']}).detect(img);txt=r[0]?.rawValue}catch{}}
-  for(const M of [1000,1600,700]){if(txt)break;const s=Math.min(1,M/Math.max(img.width,img.height));txt=decode(img,Math.round(img.width*s),Math.round(img.height*s))}
-  if(!(txt&&onQR(txt)))$('bmsg').textContent='Não consegui identificar o concurso na foto. Confira a loteria e o número do concurso acima.';
   e.target.value='';
   const j=await ocrGames(img);
   showGames(j,$('ocrlist').textContent.startsWith('Não consegui'));
