@@ -208,11 +208,11 @@ function onQR(txt){
 let tess=null;
 function loadTess(){return tess||(tess=new Promise((ok,err)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=err;document.head.appendChild(s)}))}
 /* Prepara a foto para o OCR: tamanho fixo, cinza e limiar adaptativo (papel térmico com sombra e luz irregular). */
-function prepOCR(img){
-  const s=Math.min(2.5,2200/Math.max(img.width,img.height)),w=Math.round(img.width*s),h=Math.round(img.height*s);
+function prepOCR(img,M=1600){
+  const s=Math.min(4,M/Math.max(img.width,img.height)),w=Math.round(img.width*s),h=Math.round(img.height*s);
   const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d',{willReadFrequently:true});
   cx.drawImage(img,0,0,w,h);const id=cx.getImageData(0,0,w,h),d=id.data,g=new Float32Array(w*h);
-  for(let i=0;i<w*h;i++)g[i]=d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;
+  for(let i=0;i<w*h;i++)g[i]=Math.max(d[i*4],d[i*4+1],d[i*4+2]); /* o maior canal apaga a marca d'água azul */
   const I=new Float64Array((w+1)*(h+1));
   for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=g[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+r}}
   const R=Math.max(8,Math.round(Math.min(w,h)/40));
@@ -222,16 +222,22 @@ function prepOCR(img){
     const v=g[y*w+x]<m*0.85?0:255,o=(y*w+x)*4;d[o]=d[o+1]=d[o+2]=v;d[o+3]=255}
   cx.putImageData(id,0,0);return cv;
 }
-/* Em cada linha, pega a maior sequência crescente de dezenas: o bilhete imprime cada jogo em ordem. */
+/* Um jogo começa numa linha com 4+ dezenas e continua nas linhas seguintes só de dezenas (o bilhete quebra jogos longos). */
 function jogosDoTexto(text){
-  const c=cfg(),jogos=[],vistos=new Set();
-  for(const ln of text.split('\n')){
-    const t=(ln.replace(/[OoØø@QD]/g,'0').replace(/[Il|]/g,'1').match(/\d+/g)||[]).filter(x=>x.length===2).map(Number);
-    let best=[],cur=[];
-    for(const n of t){if(n>=1&&n<=c.max&&(!cur.length||n>cur[cur.length-1]))cur.push(n);else{if(cur.length>best.length)best=cur;cur=n>=1&&n<=c.max?[n]:[]}}
-    if(cur.length>best.length)best=cur;
-    const k=best.join(',');
-    if(best.length>=c.min&&best.length<=c.maxAp&&!vistos.has(k)){vistos.add(k);jogos.push(best)}
+  const c=cfg();
+  const norm=t=>t.replace(/[@OoQDGØø]/g,'0').replace(/[Il|]/g,'1');
+  const linhas=text.split('\n').map(l=>l.split(/[^0-9A-Za-z@Øø|]+/).filter(Boolean).map(norm));
+  const nums=ts=>ts.filter(t=>/^\d{2}$/.test(t)).map(Number);
+  const jogos=[],vistos=new Set();
+  for(let i=0;i<linhas.length;i++){
+    let seq=nums(linhas[i]);
+    if(seq.length<4)continue;
+    while(i+1<linhas.length){const nx=linhas[i+1],n=nums(nx);if(!/^[A-Z]$/.test(nx[0])&&n.length&&n.length>=nx.length*0.6&&n.length<seq.length+1){seq=seq.concat(n);i++}else break}
+    /* conserta zero à esquerda lido errado: 48 entre 05 e 09 vira 08 */
+    for(let k=0;k<seq.length;k++){const p=k?seq[k-1]:0,q=seq[k+1]??99,x=seq[k];if(!(x>p&&x<q)&&x%10>p&&x%10<q&&x>=10)seq[k]=x%10}
+    const ok=seq.filter((n,k)=>n>=1&&n<=c.max&&(!k||n>seq[k-1]));
+    const k=ok.join(',');
+    if(ok.length>=c.min&&ok.length<=c.maxAp&&!vistos.has(k)){vistos.add(k);jogos.push(ok)}
   }
   return jogos;
 }
@@ -243,10 +249,9 @@ async function ocrGames(img){
   const work=(async()=>{
     await loadTess();
     worker=await Tesseract.createWorker('eng',1,{logger:l=>{last=Date.now();if(l.status==='recognizing text')msg(`Lendo os números impressos… ${Math.round(l.progress*100)}%`)}});
-    await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:'0123456789 '});
-    const a=(await worker.recognize(prepOCR(img))).data.text;
-    let j=jogosDoTexto(a);
-    if(!j.length){await worker.setParameters({tessedit_char_whitelist:''});j=jogosDoTexto((await worker.recognize(img)).data.text)}
+    await worker.setParameters({tessedit_pageseg_mode:'4'});
+    let j=jogosDoTexto((await worker.recognize(prepOCR(img))).data.text);
+    if(!j.length){await worker.setParameters({tessedit_pageseg_mode:'3'});j=jogosDoTexto((await worker.recognize(img)).data.text)}
     return j;
   })();
   /* desiste se nada avança por 20 s (sem internet, modelo bloqueado) ou após 120 s no total */
@@ -261,7 +266,7 @@ async function ocrGames(img){
 function showGames(j,falhou){
   if(falhou)return;
   st.cand=j;
-  $('ocrlist').innerHTML=j.length?j.map((g,i)=>`<div class="bet"><div class="mini">${g.map(n=>`<span>${pad(n)}</span>`).join('')}</div><div class="row"><button class="ghost" data-edit="${i}">Corrigir no volante</button></div></div>`).join('')+'<div class="row"><button id="addall">Adicionar todos e conferir</button></div>'
+  $('ocrlist').innerHTML=j.length?'<p class="note">Confira com o bilhete: a leitura pode trocar algum número. Se errar, toque em Corrigir no volante.</p>'+j.map((g,i)=>`<div class="bet"><div class="mini">${g.map(n=>`<span>${pad(n)}</span>`).join('')}</div><div class="row"><button class="ghost" data-edit="${i}">Corrigir no volante</button></div></div>`).join('')+'<div class="row"><button id="addall">Adicionar todos e conferir</button></div>'
     :'<p class="note">Não encontrei linhas de jogo no texto. Tente uma foto mais reta, com o bilhete inteiro e boa luz, ou marque no volante.</p>';
 }
 $('ocrlist').onclick=e=>{
