@@ -141,6 +141,8 @@ async function fetchResult(){
     try{const r=await fetch(url);if(!r.ok)continue;const d=pick(await r.json());
       if(Array.isArray(d)&&d.length===cfg().sorteia){setResult(d,'resultado carregado');return}}catch{}
   }
+  try{const u=await (await fetch(`resultados/${st.lot}/ultimo.json`)).json();
+    if(st.conc>u.concurso){st.drawn=[];showDrawn();$('rmsg').textContent=`O concurso ${st.conc} ainda não foi sorteado. O último da ${cfg().nome} foi o ${u.concurso}, em ${u.data}. Seu jogo fica salvo para conferir depois.`;return}}catch{}
   st.drawn=[];showDrawn();$('man').open=true;
   $('rmsg').textContent='Não consegui buscar agora. Digite as dezenas abaixo e elas ficam salvas para as próximas conferências.';
 }
